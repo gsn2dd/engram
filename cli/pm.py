@@ -40,7 +40,7 @@ def cmd_recall(args):
         print("No memories found.")
         return
     for r in results:
-        print(f"\n[{r['id']}] [{r['noun_type']}] {r['person'] or '—'} — {r['subject']}")
+        print(f"\n[{r['id']}] [{r.get('evidence', '?')}] [{r['noun_type']}] {r['person'] or '—'} — {r['subject']}")
         print(f"     score:{r['score']:.3f}  weight:{r['weight']:.3f}  accessed:{r['access_count']}x")
         print(f"     {r['body'][:200].replace(chr(10),' ')}{'...' if len(r['body'])>200 else ''}")
 
@@ -152,6 +152,8 @@ fp = sub.add_parser("forget-project"); fp.add_argument("project"); fp.add_argume
 dm = sub.add_parser("demo"); dm.add_argument("--verify", action="store_true")
 dt = sub.add_parser("demo-theatre"); dt.add_argument("--verify", action="store_true")
 dr = sub.add_parser("dream"); dr.add_argument("--project"); dr.add_argument("--budget", type=int, default=12)
+pr = sub.add_parser("prune", help="night shift: fold templated log families per week (dry run unless --apply)")
+pr.add_argument("rest", nargs="*", help="passed to path_memory.prune (e.g. --apply --families f.json)")
 bn = sub.add_parser("bench"); bn.add_argument("--health", action="store_true")
 bn.add_argument("--use-signal", dest="use_signal", action="store_true")
 bn.add_argument("--limit", type=int, default=10)
@@ -204,6 +206,11 @@ def cmd_open(a):
     print("\nClose one with:  pm close <id> --reason '...'")
 
 
+def cmd_prune(a):
+    from path_memory import prune
+    raise SystemExit(prune.main(a.rest))
+
+
 def cmd_close(a):
     from path_memory import open_loops as L
     print("closed" if L.close(a.memory_id, a.reason) else "not an open loop")
@@ -215,7 +222,7 @@ def main():
         "save": cmd_save, "recall": cmd_recall, "decay": cmd_decay, "paths": cmd_paths,
         "consolidate": cmd_consolidate, "temporal-sweep": cmd_temporal_sweep,
         "forget-project": cmd_forget_project, "dream": cmd_dream, "demo": cmd_demo, "demo-theatre": cmd_demo_theatre,
-        "bench": cmd_bench, "open": cmd_open, "close": cmd_close,
+        "bench": cmd_bench, "open": cmd_open, "close": cmd_close, "prune": cmd_prune,
     }.get(args.cmd, lambda _: p.print_help())(args)
 
 

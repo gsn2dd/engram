@@ -23,6 +23,11 @@ the corpus for later recall:
     5. SUMMARISE          — write a topic's gist back as a NEW memory, marked
                             origin='recycle'. Consolidation does not annotate
                             the trace, it writes a new one.
+    6. PERIODS            — one summary per busy hour (see summarise_periods).
+    7. PRUNE              — fold templated log families older than 14 days into
+                            one weekly memory each, originals archived, gated by
+                            the recall canary (path_memory/prune.py). Counts
+                            only unless ENGRAM_DREAM_PRUNE=apply.
 
 Why this runs offline rather than at write time: at encoding you cannot tell
 which memories will turn out to belong together, and you cannot tell which half
@@ -775,6 +780,21 @@ def dream(project: Optional[str] = None, llm_budget: int = DEFAULT_LLM_BUDGET,
         conn.close()
 
     report["llm_calls_used"] = budget.spent
+
+    # NIGHT SHIFT PRUNES (path_memory/prune.py). ENGRAM_DREAM_PRUNE:
+    #   count (default) — list the family-weeks that could be folded; free, writes nothing
+    #   dry-run         — the same plus the recall canary (embedding calls, writes nothing)
+    #   apply           — fold + gate + archive originals on PASS (never deletes)
+    #   off
+    # Default is count: archiving is a decision, so a timer never does it unasked.
+    mode = os.environ.get("ENGRAM_DREAM_PRUNE", "count").strip().lower()
+    if mode != "off":
+        try:
+            from . import prune as _prune
+            report["prune"] = _prune.run(apply=(mode == "apply"), gate=(mode != "count"))
+        except Exception as exc:
+            report["prune"] = {"error": f"{exc.__class__.__name__}: {exc}"}
+
     if consolidate_too:
         from .aging import consolidate
         report["consolidate"] = consolidate()

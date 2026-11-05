@@ -5,6 +5,7 @@ from .db import get_conn
 from .embed import embed_one
 from .temporal import temporal_status
 from .links import record_traversal, spreading_activate
+from . import evidence as _evidence
 
 # Claudine's ranking formula: score = 0.7*weight + 0.2*recency + 0.1*coverage_match
 W_WEIGHT   = 0.7
@@ -337,6 +338,7 @@ def recall(
     creativity: float = 0.0,
     collapse: bool = False,
     policy: Optional[Dict[str, Any]] = None,
+    exclude_ids=None,
 ) -> List[Dict[str, Any]]:
     """
     Semantic recall with a composite ranking:
@@ -369,6 +371,13 @@ def recall(
     three real answers gets three, not five padded with noise. `limit` becomes
     an upper bound, not a quota. Mutually exclusive with creativity (collapse
     wins); both at once makes no sense — one trims treacle, the other adds it.
+
+    exclude_ids: treat these memories as if archived, for this call only. Lets a
+    caller measure "what would recall return if these were gone" (the prune
+    gate) without writing anything.
+
+    Every result carries `evidence` ('seen' | 'inferred') and `evidence_why`;
+    see path_memory/evidence.py.
     """
     pol     = _policy(policy)
     vec     = embed_one(query)
@@ -392,6 +401,10 @@ def recall(
     if noun_type: _filter("noun_type", "m.noun_type", noun_type)
     if node_type: _filter("node_type", "m.node_type", node_type)
     if origin:    _filter("origin",    "m.origin",    origin)
+    if exclude_ids:
+        _x = [int(i) for i in exclude_ids]
+        filters.append("NOT (id = ANY(%s))");     params.append(_x)
+        p_filters.append("NOT (m.id = ANY(%s))"); p_params.append(_x)
     if tiers:
         _t = [tiers] if isinstance(tiers, str) else list(tiers)
         filters.append("tier = ANY(%s)");     params.append(_t)
@@ -431,7 +444,8 @@ def recall(
                    weight, access_count, success_count, fail_count,
                    last_accessed, created_at,
                    temporal_anchor_start, temporal_anchor_end, superseded_by,
-                   derived_from, recall_form
+                   derived_from, recall_form,
+                   tier, source_uri, exchange_id, source_system
             FROM memories
             WHERE {where}
             ORDER BY embedding <=> '{vec_str}'::vector
@@ -457,7 +471,8 @@ def recall(
                            m.weight, m.access_count, m.success_count, m.fail_count,
                            m.last_accessed, m.created_at,
                            m.temporal_anchor_start, m.temporal_anchor_end, m.superseded_by,
-                           m.derived_from, m.recall_form
+                           m.derived_from, m.recall_form,
+                           m.tier, m.source_uri, m.exchange_id, m.source_system
                     FROM memory_perspectives mp JOIN memories m ON m.id = mp.memory_id
                     WHERE {p_where}{lens_filter}
                     ORDER BY mp.embedding <=> '{vec_str}'::vector
@@ -556,7 +571,14 @@ def recall(
             # Lossless at rest, lossy on the way out: the body is whole, this is
             # what a caller should SHOW. See path_memory/recall_form.py.
             "recall_form":    row[20],
+            "tier":           row[21],
+            "source_uri":     row[22],
+            "exchange_id":    row[23],
+            "source_system":  row[24],
         })
+        # SEEN vs INFERRED: is this the thing itself, or a gist computed from
+        # other memories? Derived from the row, never stored. See evidence.py.
+        _evidence.label(results[-1])
 
     # Re-rank by composite score
     results.sort(key=lambda r: r["score"], reverse=True)

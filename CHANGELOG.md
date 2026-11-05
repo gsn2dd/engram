@@ -4,6 +4,40 @@ All notable changes to Engram are recorded here. Engram uses
 [semantic versioning](https://semver.org/); each version maps to a git tag and a
 published container image.
 
+## [Unreleased]
+
+### Added
+- **Seen vs inferred on every recall result** (`path_memory/evidence.py`). Each
+  result carries `evidence` = `seen` (a raw ingested item, or a row with a source
+  link / URI / exchange id, or a first-hand note) or `inferred` (anything with
+  `derived_from`, dreaming-pass output, summary-shaped rows), plus
+  `evidence_why`. Derived from existing columns: no schema change. Shown by
+  `pm recall` and returned by the MCP `recall` tool. A brain adds its own
+  summary families with `extra_subject_patterns` or `ENGRAM_INFERRED_SUBJECT_RE`.
+- **`recall(exclude_ids=...)`** — treat given memories as archived for one call,
+  so "what would recall return without these" can be measured without a write.
+- **Night shift prunes** (`path_memory/prune.py`, `pm prune`). Folds templated
+  log families older than 14 days into one deterministic weekly memory per
+  family-week (inferred, `derived_from` = the originals) and ARCHIVES the
+  originals — never deletes. Dry run by default; `--apply` is gated by a recall
+  canary run before and after (general probes from the `pm bench --health`
+  population plus probes of the folded rows); if any answer is lost nothing is
+  archived and the new folds are themselves archived. Families are data (JSON).
+  The dreaming pass reports foldable counts (`ENGRAM_DREAM_PRUNE`, default
+  `count`; `apply` must be chosen explicitly).
+- **Night shift promotes** (`path_memory/promote.py`). Finds lessons /
+  corrections that recur in 3+ memories on 2+ separate days (embedding
+  similarity; derived rows never count) and writes DRAFT rules / skill steps,
+  each citing its source ids, to a proposals file for human approval. Live specs
+  are read only to mark what is already covered; the tool refuses to overwrite a
+  file without its marker line. Drafts are cached by member set.
+- **Rotation bridge** (`path_memory/bridge.py`, needs numpy). Fits a linear map
+  (ridge least squares or orthogonal Procrustes) between two embedding spaces
+  from paired memories and evaluates it on held-out pairs (self@k, neighbourhood
+  overlap@k vs re-embedding, shuffled-pairs control). On one real brain
+  (gemini-embedding-001 768-d -> Titan v2 1024-d, held-out 1000): 300 pairs
+  self@10 0.81, 1000 pairs 0.97, 3577 pairs 0.99 (control 0.00).
+
 ## [0.5.1] — 2026-08-18
 
 A small follow-up folding four commits made after the 0.5.0 tag into a published

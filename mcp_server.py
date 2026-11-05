@@ -122,6 +122,9 @@ def recall(query: str, person: str = "", project: str = "", limit: int = 5,
     out = [{"id": r["id"], "subject": r["subject"], "body": _preview(r),
             "full_body": r["body"],
             "person": r["person"], "score": r["score"],
+            # seen = the thing itself / has a source; inferred = a gist computed
+            # from other memories. Never present an inferred item as a quote.
+            "evidence": r.get("evidence"), "evidence_why": r.get("evidence_why"),
             "serendipity": r.get("serendipity", False)} for r in rows]
     if event_id and out:
         # Carried on the first row rather than wrapping the whole response in an
