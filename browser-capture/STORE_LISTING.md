@@ -1,9 +1,7 @@
 # Chrome Web Store listing — Engram Capture v0.2.0
 
-Status (2026-10-24): **never submitted.** The publisher account (gsn2dd@gmail.com)
-exists and its email was confirmed on 2026-07-17. There have been no review
-emails because nothing has been uploaded yet. Everything below is ready. The
-only steps left need David's Google login.
+Status (2026-10-24): **not yet submitted.** Everything below is ready; the
+remaining steps need the publisher's Google login.
 
 Upload file: `browser-capture/dist/engram-capture-0.2.0.zip` (build it with
 `python3 tools/build_zip.py`; it packs only the 9 files the extension runs).
@@ -123,10 +121,10 @@ No account with us is needed; there is no developer server.
 
 ---
 
-# David: click by click
+# Publisher: click by click
 
 1. Go to **https://chrome.google.com/webstore/devconsole** and sign in as
-   **gsn2dd@gmail.com**. The account needs 2-Step Verification turned on.
+   the publisher Google account. The account needs 2-Step Verification turned on.
    Google will not let you publish without it.
 2. **If it asks for the US$5 registration fee, pay it.** It is a one-off
    payment. If the dashboard opens straight to the item list, the fee is
@@ -164,7 +162,7 @@ and the source code is public.
   copy has a different extension ID, so both would capture every message
   twice.
 - The store copy starts with empty settings. Re-enter the endpoint and token.
-  The token is in SSM `mindspace-ingest-token` (eu-west-1).
+  Use your server's ingest token (on the AMI: `/etc/engram/engram.env`).
 
 ---
 
@@ -178,11 +176,11 @@ Bump `version` in `manifest.json` first. The store refuses a version that is
 not higher. Store-listing text and the privacy answers are still edited in the
 dashboard. The API changes only the package.
 
-## One-time OAuth setup (David, about 10 minutes)
+## One-time OAuth setup (about 10 minutes)
 1. In **console.cloud.google.com**, create a project (e.g. `chrome-webstore`)
    → **APIs & Services → Library** → enable **Chrome Web Store API**.
 2. **OAuth consent screen**: User type **External**. App name e.g. "CWS
-   publish". Add gsn2dd@gmail.com as a test user. Then click **Publish app**
+   publish". Add the publisher account as a test user. Then click **Publish app**
    so the status reads **In production**. You do not need to submit it for
    verification. If you skip this step, the refresh token expires every 7 days.
 3. **Credentials → Create credentials → OAuth client ID**: type **Web
@@ -192,7 +190,7 @@ dashboard. The API changes only the package.
 4. Open **https://developers.google.com/oauthplayground** → gear icon → tick
    *Use your own OAuth credentials* → paste the ID and secret. In step 1,
    type the scope `https://www.googleapis.com/auth/chromewebstore` →
-   **Authorize APIs** → sign in as gsn2dd@gmail.com (click through the
+   **Authorize APIs** → sign in as the publisher account (click through the
    "unverified app" warning) → **Exchange authorization code for tokens** →
    copy the **refresh token**.
 5. Find the **publisher ID** under Dashboard → **Publisher → Settings**.
