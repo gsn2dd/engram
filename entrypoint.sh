@@ -22,8 +22,17 @@ if ! psql -v ON_ERROR_STOP=1 -h localhost -U "${POSTGRES_USER}" -d "${POSTGRES_D
     echo "       unmigrated database rather than failing every write later." >&2
     exit 1
 fi
-echo "Postgres ready. Starting Engram MCP server on :${ENGRAM_MCP_PORT:-8080}/sse"
 export DB_NAME="${POSTGRES_DB}" DB_USER="${POSTGRES_USER}" DB_PASS="${POSTGRES_PASSWORD}" DB_HOST=localhost
+
+# Vector size. schema.sql creates vector(768) columns; Titan V2 (bedrock) writes
+# 1024. A NEW, empty brain is resized to ENGRAM_EMBED_DIM here; a brain that
+# already holds data at a different size is refused, never altered (the message
+# says what to do). Without this a fresh bedrock brain failed every write.
+if ! python3 -m path_memory.schema_dim; then
+    echo "FATAL: vector size check failed; not starting (see the message above)." >&2
+    exit 1
+fi
+echo "Postgres ready. Starting Engram MCP server on :${ENGRAM_MCP_PORT:-8080}/sse"
 python3 mcp_server.py &
 APP_PID=$!
 

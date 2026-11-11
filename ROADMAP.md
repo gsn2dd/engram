@@ -151,6 +151,6 @@ Open an issue with what your brain got right and what drifted.
 - **`dream_state` → `dream_watermarks` migration shim** (`path_memory/dream.py::_ensure_state`):
   the one-time carry-over of the old global reading watermark into per-project
   rows. Every known brain (mindspace, the AMI line from 0.4.0) has migrated.
-  Remove in 0.6.0 — after one release of soak, so any brain upgraded straight
-  from ≤0.3.x still crosses the bridge once. The `dream_state` table itself
-  goes at the same time.
+  Kept through 0.6.0 (deprecated there) and removed in 1.0: a minor release
+  does not drop user data, and any brain upgraded straight from ≤0.3.x still
+  crosses the bridge once. The `dream_state` table itself goes at the same time.

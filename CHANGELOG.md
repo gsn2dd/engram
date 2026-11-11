@@ -12,6 +12,27 @@ recall canary, and repeated lessons turn into draft rules for a human to
 approve. Also a fix to the MCP server that hid two tools from live clients.
 
 ### Fixed
+- **The Docker image could not use Bedrock embeddings.** boto3 was not
+  installed, so `ENGRAM_EMBED_PROVIDER=bedrock` crashed with `No module named
+  'boto3'` (our own AMI image had it added by hand, which hid the bug). boto3 is
+  now an optional extra, pinned `boto3>=1.34.0,<2.0.0`: `pip install
+  engram[bedrock]` or `requirements-bedrock.txt`, which the Dockerfile and CI
+  install. `tests/test_bedrock_deps.py` checks the pin, that the Dockerfile
+  installs it, and that the Bedrock client can be built.
+- **A new Bedrock brain could not store anything.** `schema.sql` creates the
+  vector columns as `vector(768)`, but Titan V2 writes 1024, and nothing resized
+  them, so every write failed with "expected 768 dimensions, not 1024". On every
+  start, after the schema, the container now runs `python3 -m
+  path_memory.schema_dim`: on a NEW (empty) brain it sets every vector column
+  (and with it its HNSW index) to `ENGRAM_EMBED_DIM`; on a brain that already
+  holds data at a different size it refuses to start, and says what to do (set
+  `ENGRAM_EMBED_DIM` back to the brain's size, or start a new brain). It never
+  resizes a brain with data. Tests: `tests/test_schema_dim.py`.
+- **`supersede` reported success for a memory that does not exist.**
+  `supersede(999999, ...)` returned `ok: true` and changed nothing. It now
+  returns `ok: false` with an error naming the missing id (also when both ids
+  are the same); `Memory.supersede` raises `ValueError`. Tests in
+  `tests/test_mcp_tools.py`.
 - **`open_loops` and `close_loop` were never registered on a running MCP
   server.** They were defined below the `if __name__ == "__main__":` block, and
   `mcp.run()` blocks, so a live server listed 7 tools without them (since
@@ -73,6 +94,13 @@ approve. Also a fix to the MCP server that hid two tools from live clients.
   (`--releasever=latest`) and installs `dnf-utils` for the security watch;
   `smoke-test.sh` adds checks for listeners beyond loopback, the security watch,
   effective sshd config and key-shaped content baked into the image.
+
+### Deprecated
+- **The old `dream_state` table and its one-time migration** into per-project
+  `dream_watermarks` (`path_memory/dream.py::_ensure_state`) are kept in this
+  release, so a brain upgraded straight from 0.3.x or earlier still carries its
+  reading position across and no user data is dropped in a minor release.
+  Removal is planned for 1.0.
 
 ## [0.5.1] — 2026-08-18
 

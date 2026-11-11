@@ -1,0 +1,4 @@
+# Optional extra: ENGRAM_EMBED_PROVIDER=bedrock (Amazon Titan Text Embeddings V2).
+# Installed by the Docker image; `pip install engram[bedrock]` for a source
+# install. Capped by major for the reason recorded in requirements.txt.
+boto3>=1.34.0,<2.0.0

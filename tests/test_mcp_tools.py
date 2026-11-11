@@ -10,6 +10,8 @@ MCP server tools (mcp_server.py).
    and the slots go to unseen memories.
 3. think(): an agent's tentative idea is stored as a thought, linked to what
    prompted it, and always recalled as `inferred`.
+4. supersede() with an id that does not exist returns ok false with an error
+   (it used to return ok for 999999 and write nothing).
 
 2 and 3 use the database but stub the embedding, so they need no API key.
 """
@@ -131,6 +133,29 @@ class TestRecallAndThink(unittest.TestCase):
         self.assertIn(out["id"], got)
         self.assertEqual(got[out["id"]]["evidence"], "inferred")
         self.assertIn("agent thought", got[out["id"]]["evidence_why"])
+
+    def test_supersede_nonexistent_id_is_an_error(self):
+        cur = self.conn.cursor()
+        cur.execute("SELECT coalesce(max(id), 0) + 999999 FROM memories")
+        ghost = cur.fetchone()[0]
+        self.conn.rollback()
+        for old, new in ((ghost, self.ids[0]), (self.ids[0], ghost), (self.ids[0], self.ids[0])):
+            out = self.srv.supersede(old, new)
+            self.assertFalse(out["ok"], f"supersede({old}, {new}) must not report success")
+            self.assertTrue(out["error"])
+        with self.assertRaises(ValueError):
+            self.mmod.Memory.supersede(ghost, self.ids[0])
+        cur.execute("SELECT superseded_by FROM memories WHERE id=%s", (self.ids[0],))
+        self.assertIsNone(cur.fetchone()[0], "a failed supersede writes nothing")
+        self.conn.rollback()
+
+    def test_supersede_real_ids_still_works(self):
+        out = self.srv.supersede(self.ids[3], self.ids[2])
+        self.assertEqual(out, {"ok": True, "superseded": self.ids[3], "by": self.ids[2]})
+        cur = self.conn.cursor()
+        cur.execute("SELECT superseded_by FROM memories WHERE id=%s", (self.ids[3],))
+        self.assertEqual(cur.fetchone()[0], self.ids[2])
+        self.conn.rollback()
 
 
 if __name__ == "__main__":

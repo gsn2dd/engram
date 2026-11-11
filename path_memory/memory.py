@@ -310,13 +310,29 @@ class Memory:
         """Distillation: mark old_id as replaced by new_id. The old memory stays
         fully recallable but ranks below its replacement (recall multiplies its
         score by SUPERSEDED_FACTOR) — so the correction wins close calls without
-        erasing the original, in case the replacement dropped a needed detail."""
+        erasing the original, in case the replacement dropped a needed detail.
+
+        Raises ValueError if either id does not exist (or they are the same):
+        an UPDATE matching no row used to report success, so a mistyped id
+        looked like a correction that had been recorded."""
+        if int(old_id) == int(new_id):
+            raise ValueError(f"memory {old_id} cannot supersede itself")
         conn = get_conn()
         cur  = conn.cursor()
-        cur.execute("UPDATE memories SET superseded_by = %s WHERE id = %s", (new_id, old_id))
-        conn.commit()
-        cur.close()
-        conn.close()
+        try:
+            cur.execute("SELECT id FROM memories WHERE id = ANY(%s)", ([int(old_id), int(new_id)],))
+            found = {r[0] for r in cur.fetchall()}
+            missing = [i for i in (int(old_id), int(new_id)) if i not in found]
+            if missing:
+                raise ValueError("no memory with id " + " or ".join(str(i) for i in missing))
+            cur.execute("UPDATE memories SET superseded_by = %s WHERE id = %s", (new_id, old_id))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
 
     @staticmethod
     def attach(memory_id: int, entity: str) -> None:

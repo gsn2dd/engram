@@ -22,6 +22,11 @@ dependencies = [
     "flask>=3.0.0",
 ]
 
+[project.optional-dependencies]
+# ENGRAM_EMBED_PROVIDER=bedrock (Amazon Titan V2). Same pin as
+# requirements-bedrock.txt, which the Docker image installs.
+bedrock = ["boto3>=1.34.0,<2.0.0"]
+
 [project.scripts]
 pm = "cli.pm:main"
 

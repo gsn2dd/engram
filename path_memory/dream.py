@@ -90,6 +90,9 @@ def _ensure_state(cur) -> None:
     subjects a summary would most help.
 
     One row per project. Each advances only on its own batches.
+
+    DEPRECATED (0.6.0): the old global `dream_state` table and the one-time
+    carry-over below stay until 1.0, so no minor release drops user data.
     """
     cur.execute("""CREATE TABLE IF NOT EXISTS dream_state (
                        id            integer PRIMARY KEY DEFAULT 1,

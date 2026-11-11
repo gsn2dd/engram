@@ -175,8 +175,12 @@ def recall_with_associations(query: str, limit: int = 5) -> dict:
 @mcp.tool()
 def supersede(old_id: int, new_id: int) -> dict:
     """Distillation: mark an old memory as replaced by a newer one. The old one
-    stays recallable but ranks below its replacement."""
-    Memory.supersede(old_id, new_id)
+    stays recallable but ranks below its replacement. A nonexistent id is an
+    error (ok false), not a silent success."""
+    try:
+        Memory.supersede(old_id, new_id)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "superseded": None}
     return {"ok": True, "superseded": old_id, "by": new_id}
 
 

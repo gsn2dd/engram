@@ -13,8 +13,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir --break-system-packages -r requirements.txt
+COPY requirements.txt requirements-bedrock.txt ./
+# The bedrock extra (boto3) is installed too: without it
+# ENGRAM_EMBED_PROVIDER=bedrock crashed with "No module named boto3".
+RUN pip install --no-cache-dir --break-system-packages \
+        -r requirements.txt -r requirements-bedrock.txt
 
 COPY . .
 COPY schema.sql /docker-entrypoint-initdb.d/schema.sql

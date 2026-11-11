@@ -38,7 +38,7 @@ jobs:
         # business carrying a test runner. Capped by major like everything in
         # that file, for the reason recorded at the top of it.
         run: |
-          pip install -r requirements.txt
+          pip install -r requirements.txt -r requirements-bedrock.txt
           pip install "pytest>=7.0,<9.0"
 
       - name: Apply schema
