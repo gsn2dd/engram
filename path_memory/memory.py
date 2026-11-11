@@ -7,7 +7,7 @@ from .embed import embed_one, active_model, assert_brain_compatible
 from .classify import classify_noun
 from .temporal import temporal_status
 
-NODE_TYPES = ('anchor', 'section', 'fact', 'source', 'sentiment', 'faq', 'image_alt')
+NODE_TYPES = ('anchor', 'section', 'fact', 'source', 'sentiment', 'faq', 'image_alt', 'thought')
 ORIGINS    = ('contribution', 'discovery', 'recycle')
 
 

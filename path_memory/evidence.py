@@ -86,6 +86,10 @@ def classify(row: Dict[str, Any],
     subject = g("subject") or ""
 
     # ---- inferred: computed from other memories ----
+    # An agent's own tentative idea (the MCP `think` tool): never a fact, and
+    # said so in plain words, before the generic derived_from reason.
+    if node_type == "thought":
+        return INFERRED, "agent thought: unverified idea, not a fact"
     if _nonempty(g("derived_from")):
         return INFERRED, "derived_from set"
     if (g("origin") or "") == "recycle":

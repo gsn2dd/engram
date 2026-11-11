@@ -4,9 +4,30 @@ All notable changes to Engram are recorded here. Engram uses
 [semantic versioning](https://semver.org/); each version maps to a git tag and a
 published container image.
 
-## [Unreleased]
+## [0.6.0] — 2026-11-11
+
+The night-shift release: every recall result now says whether it is something
+seen or something inferred, old log families fold into weekly memories behind a
+recall canary, and repeated lessons turn into draft rules for a human to
+approve. Also a fix to the MCP server that hid two tools from live clients.
+
+### Fixed
+- **`open_loops` and `close_loop` were never registered on a running MCP
+  server.** They were defined below the `if __name__ == "__main__":` block, and
+  `mcp.run()` blocks, so a live server listed 7 tools without them (since
+  0.5.0). Importing the module, as tests do, registered them, which is why
+  nothing caught it. Now above the start-up block, with a test that checks the
+  source order (`tests/test_mcp_tools.py`).
 
 ### Added
+- **MCP `recall(exclude_ids=...)`**: pass the ids the conversation has already
+  been shown; they are left out and the freed slots go to memories it has not
+  seen. For clients that recall on every turn (on one brain, about half of
+  per-turn recall slots were repeats).
+- **MCP `think` tool** — an agent's tentative idea, stored as node_type
+  `thought` with the ids that prompted it and an open status in its metadata.
+  Recall always labels it `inferred` ("agent thought: unverified idea, not a
+  fact"), so a hunch is never served back later as an observation.
 - **Seen vs inferred on every recall result** (`path_memory/evidence.py`). Each
   result carries `evidence` = `seen` (a raw ingested item, or a row with a source
   link / URI / exchange id, or a first-hand note) or `inferred` (anything with
@@ -37,6 +58,21 @@ published container image.
   overlap@k vs re-embedding, shuffled-pairs control). On one real brain
   (gemini-embedding-001 768-d -> Titan v2 1024-d, held-out 1000): 300 pairs
   self@10 0.81, 1000 pairs 0.97, 3577 pairs 0.99 (control 0.00).
+
+### Changed
+- **Optional Bedrock route for background calls** (`path_memory/llm.py`). When
+  `ENGRAM_BEDROCK_GUARD` points at a folder holding a `bedrock_guard` package
+  (spending caps, ledger, kill switch), background LLM calls go Bedrock (via
+  the guard) -> subscription CLI, and the API-key route is skipped. Unset (the
+  default), nothing changes. Short background calls no longer ask for thinking.
+- **Engram Capture 0.2.0** (browser extension): optional host permissions
+  narrowed to `https://*/*` plus `http://localhost` / `http://127.0.0.1`; no
+  hard-coded contributor default; privacy page matches the code; `tools/build_zip.py`
+  and `tools/cws_publish.py` (Chrome Web Store API, credentials from SSM only).
+- **AMI recipe**: `provision.sh` upgrades to the newest Amazon Linux release
+  (`--releasever=latest`) and installs `dnf-utils` for the security watch;
+  `smoke-test.sh` adds checks for listeners beyond loopback, the security watch,
+  effective sshd config and key-shaped content baked into the image.
 
 ## [0.5.1] — 2026-08-18
 
@@ -311,6 +347,7 @@ agent attaches to. 100% AI-coded (Claude), human-inspired (David Dand).
 - **Pre-loaded demo brain** (`ENGRAM_SEED_DEMO=1`) for an instant try-out, plus
   a container image and `docker-compose` quickstart.
 
+[0.6.0]: https://github.com/gsn2dd/engram/releases/tag/v0.6.0
 [0.5.1]: https://github.com/gsn2dd/engram/releases/tag/v0.5.1
 [0.5.0]: https://github.com/gsn2dd/engram/releases/tag/v0.5.0
 [0.3.0]: https://github.com/gsn2dd/engram/releases/tag/v0.3.0

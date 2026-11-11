@@ -10,7 +10,7 @@ agent on another machine can attach by pointing at:
     http://<host>:<port>/sse        (default port 8080)
 
 Tools exposed: remember, remember_json, recall_json, recall,
-recall_with_associations, supersede.
+recall_with_associations, mark_used, supersede, think, open_loops, close_loop.
 """
 import os
 
@@ -95,7 +95,8 @@ def recall_json(person: str = "", project: str = "") -> dict:
 
 @mcp.tool()
 def recall(query: str, person: str = "", project: str = "", limit: int = 5,
-           creativity: float = 0.0, collapse: bool = False) -> list:
+           creativity: float = 0.0, collapse: bool = False,
+           exclude_ids: list = None) -> list:
     """Recall memories by meaning, not keywords. Returns the best matches,
     strongest first. Optional person/project narrow the search. Every recall
     quietly strengthens the paths it travels.
@@ -107,9 +108,15 @@ def recall(query: str, person: str = "", project: str = "", limit: int = 5,
     collapse: set true to get only the genuinely-relevant answers instead of a
     fixed `limit`. It finds the natural cliff in relevance and returns just the
     memories above it — three real answers come back as three, not five padded
-    with weak matches. Use it when you want a clean answer set, not a top-N list."""
+    with weak matches. Use it when you want a clean answer set, not a top-N list.
+
+    exclude_ids: ids this conversation has ALREADY been shown. They are left
+    out and the freed slots go to memories it has not seen, so a client that
+    recalls on every turn gets new information instead of repeats (measured on
+    one brain: about half of per-turn recall slots were repeats)."""
     rows = _recall(query, person=person or None, project=project or None,
-                   limit=limit, creativity=creativity, collapse=collapse)
+                   limit=limit, creativity=creativity, collapse=collapse,
+                   exclude_ids=[int(i) for i in exclude_ids] if exclude_ids else None)
     # Log what was SHOWN so that what was USED can be attributed later. Never
     # raises — an analytics write must not be able to break a recall.
     from path_memory import events as _events
@@ -173,6 +180,68 @@ def supersede(old_id: int, new_id: int) -> dict:
     return {"ok": True, "superseded": old_id, "by": new_id}
 
 
+@mcp.tool()
+def think(thought: str, about_ids: list = None, project: str = "",
+          revisit: str = "") -> dict:
+    """Record a tentative idea of your own: a hunch, a pattern you think you
+    see, a guess not yet sure enough to store as a fact.
+
+    It is stored apart from facts (node_type `thought`) with the ids of the
+    memories that prompted it (about_ids, kept in its metadata). Recall always labels it
+    `inferred` / "agent thought: unverified idea", so it can never be served
+    back later as something observed. revisit: what new evidence would
+    settle it. Returns the new memory id."""
+    import json as _json
+    from path_memory.db import get_conn
+    about = [int(i) for i in (about_ids or [])]
+    text = thought.strip()
+    mid = Memory.save(subject="THOUGHT: " + text.split(". ")[0][:150], body=text,
+                      node_type="thought", project=project or None,
+                      contributor="agent", perspectives=False)
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        # The prompting memories go in metadata, NOT derived_from: a thought is
+        # not a summary of them, and recall's pick-a-level step would otherwise
+        # drop the thought whenever one of its sources ranks higher.
+        cur.execute("UPDATE memories SET metadata_json = "
+                    "coalesce(metadata_json, '{}'::jsonb) || %s::jsonb WHERE id = %s",
+                    (_json.dumps({"status": "open", "revisit": revisit, "about": about}), mid))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"id": mid, "about": about, "status": "open"}
+
+
+@mcp.tool()
+def open_loops(project: str = "", limit: int = 15) -> list:
+    """What was concluded and never done — the outstanding list, oldest first.
+
+    A brain that records diagnoses but cannot say which were acted on is a
+    filing cabinet. Check this at the start of a work session, and before
+    re-investigating anything: the answer may already be here, unexecuted.
+
+    `cited_since` counts later memories referencing this one. It is NOT
+    evidence the work was done — it distinguishes "nobody has looked at this
+    since" from "this was revisited and still not finished"."""
+    from path_memory import open_loops as _loops
+    _loops.close_superseded()
+    return [{"memory_id": o["memory_id"], "action": o["action"],
+             "subject": o["subject"], "project": o["project"],
+             "created": str(o["created_at"])[:10],
+             "cited_since": o["cited_since"]}
+            for o in _loops.open_loops(project=project or None, limit=limit)]
+
+
+@mcp.tool()
+def close_loop(memory_id: int, reason: str = "done") -> dict:
+    """Mark an open loop finished. Call this when you complete work that a
+    memory said was outstanding — otherwise it stays on the list forever and
+    the list stops being worth reading."""
+    from path_memory import open_loops as _loops
+    return {"ok": _loops.close(int(memory_id), reason), "memory_id": int(memory_id)}
+
+
 if __name__ == "__main__":
     import sys
 
@@ -207,32 +276,3 @@ if __name__ == "__main__":
         print("[engram] ENGRAM_MCP_TOKEN not set — MCP endpoint is UNAUTHENTICATED; "
               "keep it on loopback (see deploy docs)", file=sys.stderr, flush=True)
         mcp.run(transport="sse")
-
-
-@mcp.tool()
-def open_loops(project: str = "", limit: int = 15) -> list:
-    """What was concluded and never done — the outstanding list, oldest first.
-
-    A brain that records diagnoses but cannot say which were acted on is a
-    filing cabinet. Check this at the start of a work session, and before
-    re-investigating anything: the answer may already be here, unexecuted.
-
-    `cited_since` counts later memories referencing this one. It is NOT
-    evidence the work was done — it distinguishes "nobody has looked at this
-    since" from "this was revisited and still not finished"."""
-    from path_memory import open_loops as _loops
-    _loops.close_superseded()
-    return [{"memory_id": o["memory_id"], "action": o["action"],
-             "subject": o["subject"], "project": o["project"],
-             "created": str(o["created_at"])[:10],
-             "cited_since": o["cited_since"]}
-            for o in _loops.open_loops(project=project or None, limit=limit)]
-
-
-@mcp.tool()
-def close_loop(memory_id: int, reason: str = "done") -> dict:
-    """Mark an open loop finished. Call this when you complete work that a
-    memory said was outstanding — otherwise it stays on the list forever and
-    the list stops being worth reading."""
-    from path_memory import open_loops as _loops
-    return {"ok": _loops.close(int(memory_id), reason), "memory_id": int(memory_id)}

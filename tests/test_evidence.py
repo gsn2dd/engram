@@ -36,6 +36,11 @@ class TestClassify(unittest.TestCase):
             self.assertEqual(classify({"subject": s})[0], INFERRED, s)
         self.assertEqual(classify({"subject": "x", "node_type": "diary"})[0], INFERRED)
 
+    def test_agent_thought_is_inferred_and_says_so(self):
+        ev, why = classify({"node_type": "thought", "source_uri": "file:///x"})
+        self.assertEqual(ev, INFERRED)
+        self.assertIn("agent thought", why)
+
     def test_inferred_wins_over_a_source_link(self):
         # A summary that carries its members' links is still a gist.
         row = {"subject": "Topic summary: a", "source_links": [{"url": "u"}]}
