@@ -11,6 +11,22 @@ seen or something inferred, old log families fold into weekly memories behind a
 recall canary, and repeated lessons turn into draft rules for a human to
 approve. Also a fix to the MCP server that hid two tools from live clients.
 
+**Hermes Agent.** This is the version the engram memory plugin for
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) (released at the
+same time, plugin version 0.1.0) is built for: it relies on the seen/inferred
+labels and `recall(exclude_ids=...)` below. It was tested inside real Hermes
+Agent v0.23.1. The plugin also works with 0.5.x servers, without the labels.
+
+### Upgrading from 0.5.x
+- No data migration. `schema.sql` is unchanged since 0.5.1.
+- The container now checks the vector size on every start (see Fixed, below).
+  A gemini/openai brain at the default 768 starts as before. A bedrock brain
+  hand-resized to 1024 before this release also starts: its still-empty vector
+  columns are resized to match. A brain whose stored vectors do not match
+  `ENGRAM_EMBED_DIM` will NOT start, and the log says what to set.
+- Bedrock users who installed boto3 by hand can drop that: use the `bedrock`
+  extra or the image.
+
 ### Fixed
 - **The Docker image could not use Bedrock embeddings.** boto3 was not
   installed, so `ENGRAM_EMBED_PROVIDER=bedrock` crashed with `No module named
@@ -23,11 +39,17 @@ approve. Also a fix to the MCP server that hid two tools from live clients.
   vector columns as `vector(768)`, but Titan V2 writes 1024, and nothing resized
   them, so every write failed with "expected 768 dimensions, not 1024". On every
   start, after the schema, the container now runs `python3 -m
-  path_memory.schema_dim`: on a NEW (empty) brain it sets every vector column
-  (and with it its HNSW index) to `ENGRAM_EMBED_DIM`; on a brain that already
-  holds data at a different size it refuses to start, and says what to do (set
-  `ENGRAM_EMBED_DIM` back to the brain's size, or start a new brain). It never
-  resizes a brain with data. Tests: `tests/test_schema_dim.py`.
+  path_memory.schema_dim`: every vector column in an EMPTY table that differs
+  is set (with its HNSW index) to `ENGRAM_EMBED_DIM`, which covers a new brain
+  and a brain whose `memories.embedding` was resized by hand; if a column that
+  differs holds data, it refuses to start, changes nothing, and says what to do
+  (set `ENGRAM_EMBED_DIM` back to the brain's size, or start a new brain). It
+  never resizes a column with data. Tests: `tests/test_schema_dim.py`.
+- **Installing from source failed.** `pyproject.toml` named a build backend
+  that does not exist (`setuptools.backends.legacy:build`), so `pip install`
+  of a checkout stopped with `BackendUnavailable`; it had been wrong since 0.1.0
+  (the Docker image installs from requirements files, which hid it). Now
+  `setuptools.build_meta`.
 - **`supersede` reported success for a memory that does not exist.**
   `supersede(999999, ...)` returned `ok: true` and changed nothing. It now
   returns `ok: false` with an error naming the missing id (also when both ids

@@ -11,13 +11,13 @@ real Hermes on a test box; our own AMI image had been built by hand and hid it.
 The rule, run by entrypoint.sh after schema.sql on every start:
 
   * every vector column already matches ENGRAM_EMBED_DIM  -> nothing to do;
-  * the brain is EMPTY (no rows in any table holding a vector column, nor in
-    memories)                                            -> resize the columns
-    to ENGRAM_EMBED_DIM; Postgres rebuilds their HNSW indexes with them;
-  * the brain HAS DATA and a column differs              -> refuse to start,
-    with a plain message saying what to do.
+  * every column that differs is in an EMPTY table      -> resize those columns
+    to ENGRAM_EMBED_DIM; Postgres rebuilds their HNSW indexes with them (a new
+    brain; or one hand-resized before 0.6.0, whose memories are already right);
+  * a column that differs is in a table HOLDING DATA     -> refuse to start,
+    change nothing, with a plain message saying what to do.
 
-It never alters a brain that holds data. Changing dimension there means
+It never alters a column that holds data. Changing dimension there means
 re-embedding every memory, which is a decision for a person, not a boot script.
 
     python3 -m path_memory.schema_dim          # check / fix; exit 2 on refusal
@@ -80,10 +80,16 @@ def ensure_dim(dim: int, conn=None) -> dict:
         cur.execute("LOCK TABLE " + ", ".join(f'"{t}"' for t in tables)
                     + " IN ACCESS EXCLUSIVE MODE")
         counts = _row_counts(cur, tables)
-        holding = {t: n for t, n in counts.items() if n}
+        # Refuse only if a WRONG-sized column sits in a table holding data.
+        # Columns already at `dim` may hold data: a brain hand-resized before
+        # 0.6.0 (memories.embedding ALTERed to 1024 for bedrock) has 1024 data
+        # in memories and its other, still empty, columns at 768. Resizing
+        # those empty columns is safe; refusing would block its upgrade and
+        # tell it to set the wrong size.
+        holding = {t: counts[t] for t in {t for t, _, _ in wrong} if counts.get(t)}
         if holding:
             conn.rollback()
-            sizes = sorted({d for _, _, d in wrong})
+            sizes = sorted({d for t, _, d in wrong if t in holding})
             have = sizes[0] if len(sizes) == 1 else sizes
             raise DimensionMismatch(
                 f"This brain's vectors are {have}-dimensional, but ENGRAM_EMBED_DIM "
@@ -117,7 +123,7 @@ def main() -> int:
         print(f"FATAL: {exc}", file=sys.stderr)
         return 2
     if out["status"] == "resized":
-        print(f"[engram] new brain: vector columns created at {out['dim']} dimensions "
+        print(f"[engram] empty vector columns set to {out['dim']} dimensions "
               f"({', '.join(out['columns'])})")
     else:
         print(f"[engram] vector columns match ENGRAM_EMBED_DIM={out['dim']}")

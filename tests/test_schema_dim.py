@@ -115,6 +115,41 @@ class TestSchemaDim(unittest.TestCase):
         self.conn.commit()
         self.assertEqual(ensure_dim(768, conn=self.conn)["status"], "ok")
 
+    def test_hand_resized_brain_upgrades_its_empty_columns(self):
+        # The pre-0.6.0 workaround for bedrock was a manual
+        # `ALTER TABLE memories ALTER COLUMN embedding TYPE vector(1024)`. Such a
+        # brain holds 1024-d data in memories, correct for bedrock, while the
+        # other vector columns are still 768 and empty. It must start (the
+        # empty columns are resized), not be refused with "set
+        # ENGRAM_EMBED_DIM=768", which would be wrong for it.
+        from path_memory.schema_dim import ensure_dim
+        cur = self.conn.cursor()
+        cur.execute("ALTER TABLE memories ALTER COLUMN embedding TYPE vector(1024)")
+        cur.execute("INSERT INTO memories (subject, body, embedding) VALUES ('t','t',%s)",
+                    (_vec(1024),))
+        self.conn.commit()
+        out = ensure_dim(1024, conn=self.conn)
+        self.assertEqual(out["status"], "resized")
+        self.assertFalse(any(c.startswith("memories.embedding") for c in out["columns"]))
+        self.assertEqual(set(self._dims().values()), {1024}, self._dims())
+        cur = self.conn.cursor()
+        cur.execute("SELECT count(*) FROM memories WHERE embedding IS NOT NULL")
+        self.assertEqual(cur.fetchone()[0], 1, "data kept")
+        self.conn.rollback()
+
+    def test_data_at_another_dim_is_refused_even_if_some_columns_match(self):
+        from path_memory.schema_dim import ensure_dim, DimensionMismatch
+        cur = self.conn.cursor()
+        cur.execute("ALTER TABLE topics ALTER COLUMN centroid TYPE vector(1024)")
+        cur.execute("INSERT INTO memories (subject, body, embedding) VALUES ('t','t',%s)",
+                    (_vec(768),))
+        self.conn.commit()
+        before = self._dims()
+        with self.assertRaises(DimensionMismatch) as ctx:
+            ensure_dim(1024, conn=self.conn)
+        self.assertIn("ENGRAM_EMBED_DIM=768", str(ctx.exception))
+        self.assertEqual(self._dims(), before, "nothing altered on refusal")
+
 
 if __name__ == "__main__":
     unittest.main()
